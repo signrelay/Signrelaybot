@@ -7,8 +7,14 @@ A Telegram bot that relays messages between signers and non-signers, using the S
 - Send a voice note in English or Igbo (up to 1 minute) and get a signing avatar video. Needs `OPENROUTER_API_KEY`; recordings are sent to OpenRouter.
 - Works in private chats and groups.
 
-## Voice (optional)
-Send `/voice en`, `yo`, `ig` or `ha` to also get signing translations as audio (YarnGPT), and `/voice off` to stop. Set `YARNGPT_API_KEY`, plus `OPENROUTER_API_KEY` for Yoruba, Igbo and Hausa. Text is sent to those services.
+## Voice and languages (optional)
+Send `/voice en`, `yo`, `ig` or `ha` to also hear signing translations as audio (YarnGPT). For `yo`, `ig` and `ha`, the reply also shows the text in that language under the English. `/voice off` stops it. The choice is forgotten when the server restarts.
+
+English audio needs `YARNGPT_API_KEY`. Yoruba, Igbo and Hausa also need `OPENROUTER_API_KEY`. Text is sent to those services.
+
+English and Igbo voice notes need only `OPENROUTER_API_KEY`. The bot shows what it heard and the English it will sign.
+
+The default model is `google/gemini-3.5-flash-lite`; set `OPENROUTER_MODEL` to change it.
 
 ## Run
 1. Create a bot with [@BotFather](https://t.me/BotFather).
