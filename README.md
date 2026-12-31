@@ -6,6 +6,9 @@ A Telegram bot that relays messages between signers and non-signers, using the S
 - Type English (up to 300 characters) and get a signing avatar video.
 - Works in private chats and groups.
 
+## Voice (optional)
+Send `/voice en`, `yo`, `ig` or `ha` to also get signing translations as audio (YarnGPT), and `/voice off` to stop. Set `YARNGPT_API_KEY`, plus `OPENROUTER_API_KEY` for Yoruba, Igbo and Hausa. Text is sent to those services.
+
 ## Run
 1. Create a bot with [@BotFather](https://t.me/BotFather).
 2. Copy `.env.example` to `.env` and fill in the two keys and `PUBLIC_URL`.

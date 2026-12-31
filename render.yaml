@@ -13,3 +13,7 @@ services:
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
+      - key: YARNGPT_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false

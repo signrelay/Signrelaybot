@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import express from 'express'
 
-const HELP = 'Send a short video of American Sign Language (under 20 MB) to get English, ' +
+const HELP = 'Use /voice en, yo, ig or ha to also hear translations. Send a short video of American Sign Language (under 20 MB) to get English, ' +
   'or type English (up to 300 characters) to get a signing avatar. Translations can be wrong. ' +
   'Videos and text are sent to Sign-Speak.'
 
@@ -9,7 +9,7 @@ const GROUP_HELP = 'I help signers and non-signers talk here. Signing videos get
   'English messages get a signing video. Every video and message I handle is sent to Sign-Speak. Translations can be wrong.'
 
 /** Telegram bot for private chats and groups, served by webhook. */
-export function telegram({ token, url, sign, videoInput, model, dailySign, dailyReply }) {
+export function telegram({ token, url, sign, videoInput, model, dailySign, dailyReply, voice })  {
   const router = express.Router()
   if (!token) return router
   const secret = createHash('sha256').update(token).digest('hex')
@@ -27,6 +27,33 @@ export function telegram({ token, url, sign, videoInput, model, dailySign, daily
     return data.result
   }
   const say = (chat_id, text) => call('sendMessage', { chat_id, text })
+
+  const chosen = new Map() // chat -> voice language, forgotten on restart
+
+  async function setVoice(chat, lang) {
+    if (lang === 'off') { chosen.delete(chat); return say(chat, 'Voice is off.') }
+    if (!voice?.languages.includes(lang))
+      return say(chat, voice ? `Use /voice ${voice.languages.join(', ')} or off.` : 'Voice is not set up on this bot.')
+    chosen.set(chat, lang)
+    return say(chat, 'Voice is on. Signing translations will also be sent as audio.')
+  }
+
+  async function speakReply(chat, english, message_id) {
+    const lang = chosen.get(chat)
+    if (!lang || !english) return
+    try {
+      const { text, audio } = await voice.speak(english, lang)
+      const form = new FormData()
+      form.append('chat_id', String(chat))
+      form.append('caption', text.slice(0, 1000))
+      form.append('reply_parameters', JSON.stringify({ message_id, allow_sending_without_reply: true }))
+      form.append('audio', new Blob([audio], { type: 'audio/mpeg' }), 'voice.mp3')
+      await call('sendAudio', form)
+    } catch (e) {
+      console.error('Voice', e.message)
+      await say(chat, 'The voice is unavailable right now.')
+    }
+  }
 
   // Daily caps protect the API credit: per chat and for everyone together
   let day = ''
@@ -71,6 +98,7 @@ export function telegram({ token, url, sign, videoInput, model, dailySign, daily
       reply_parameters: { message_id, allow_sending_without_reply: true },
       text: job.text ? `${job.text}\n\n(Machine translation. Check it before relying on it.)` : 'No signing was recognised.',
     })
+    await speakReply(chat, job.text, message_id)
   }
 
   async function toSign(chat, text, { message_id }) {
@@ -97,7 +125,9 @@ export function telegram({ token, url, sign, videoInput, model, dailySign, daily
     const { text, video, video_note, document } = message
     const clip = video || video_note || (document?.mime_type?.startsWith('video/') ? document : null)
     try {
-      if (clip) await toEnglish(chat, clip, message)
+      const command = text?.match(/^\/voice(?:@\w+)?(?:\s+(\w+))?/)
+      if (command) await setVoice(chat, command[1]?.toLowerCase())
+      else if (clip) await toEnglish(chat, clip, message)
       else if (text && !text.startsWith('/') && text.trim()) await toSign(chat, text.trim(), message)
       // In a group, stay quiet about stickers, photos and other chatter
       else if (!group) await say(chat, HELP)

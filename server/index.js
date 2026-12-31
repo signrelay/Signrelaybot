@@ -1,6 +1,7 @@
 import express from 'express'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { voice } from './voice.js'
 import { telegram } from './telegram.js'
 
 const envFile = fileURLToPath(new URL('../.env', import.meta.url))
@@ -13,6 +14,9 @@ const {
   DAILY_SIGN_LIMIT = 200,
   DAILY_REPLY_LIMIT = 200,
   PORT = 3001,
+  YARNGPT_API_KEY: yarnKey,
+  OPENROUTER_API_KEY: routerKey,
+  OPENROUTER_MODEL = 'google/gemini-3.1-flash-lite',
 } = process.env
 
 const SIGN_API = 'https://api.sign-speak.com/v1'
@@ -51,6 +55,7 @@ app.use(telegram({
   url: process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL,
   sign,
   videoInput,
+  voice: voice({ yarnKey, routerKey, model: OPENROUTER_MODEL }),
   model: SIGN_MODEL,
   dailySign: Number(DAILY_SIGN_LIMIT),
   dailyReply: Number(DAILY_REPLY_LIMIT),

@@ -15,7 +15,7 @@ test('video becomes English, text becomes a sign video, strangers are refused', 
     return Response.json({ ok: true, result: { file_path: 'a.mp4' } })
   }
   const sign = async (path) => ({ id: '1', status: 'completed', text: 'Hello', output: path.includes('generations') ? { url: 'https://x/v.mp4' } : undefined })
-  const app = express().use(telegram({ token: 't', sign, videoInput: async () => ({}), model: 'm', dailySign: 5, dailyReply: 5 }))
+  const app = express().use(telegram({ token: 't', sign, videoInput: async () => ({}), voice: { languages: ['en', 'yo'], speak: async () => ({ text: 'Bawo', audio: new ArrayBuffer(1) }) }, model: 'm', dailySign: 5, dailyReply: 5 }))
   const server = app.listen(0)
   const post = (message, secret = createHash('sha256').update('t').digest('hex')) =>
     real(`http://127.0.0.1:${server.address().port}/api/telegram`, {
@@ -33,6 +33,11 @@ test('video becomes English, text becomes a sign video, strangers are refused', 
     await post({ chat, text: 'Thank you' })
     await settle()
     assert.equal(sent.at(-1).method, 'sendVideo')
+    await post({ chat, text: '/voice yo' })
+    await settle()
+    await post({ chat, video: { file_id: 'f', file_size: 10 }, message_id: 3 })
+    await settle()
+    assert.equal(sent.at(-1).method, 'sendAudio')
     const group = { id: -5, type: 'supergroup' }
     await post({ chat: group, text: 'Hi', message_id: 2 })
     await settle()
