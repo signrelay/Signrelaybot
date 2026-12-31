@@ -7,6 +7,9 @@ A Telegram bot that relays messages between signers and non-signers, using the S
 - Send a voice note in English or Igbo (up to 1 minute) and get a signing avatar video. Needs `OPENROUTER_API_KEY`; recordings are sent to OpenRouter.
 - Works in private chats and groups.
 
+## Try it
+The free server sleeps when idle. First open https://signrelay.onrender.com/api/health and wait until it shows `"telegram":true` (about a minute). Then message [@signrelay_bot](https://t.me/signrelay_bot). Send `/voice ig` again if you want Igbo, as the choice is cleared after sleep.
+
 ## Voice and languages (optional)
 Send `/voice en`, `yo`, `ig` or `ha` to also hear signing translations as audio (YarnGPT). For `yo`, `ig` and `ha`, the reply also shows the text in that language under the English. `/voice off` stops it. The choice is forgotten when the server restarts.
 
