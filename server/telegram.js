@@ -131,14 +131,14 @@ export function telegram({ token, url, sign, videoInput, model, dailySign, daily
     const file = await call('getFile', { file_id: clip.file_id })
     const r = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(60_000) })
     if (!r.ok) throw new Error('Audio download failed')
-    const english = await listen(Buffer.from(await r.arrayBuffer()), format)
-    if (!english) return say(chat, 'I could not hear English or Igbo speech.')
+    const speech = await listen(Buffer.from(await r.arrayBuffer()), format)
+    if (!speech) return say(chat, 'I could not hear English or Igbo speech.')
     await call('sendMessage', {
       chat_id: chat,
       reply_parameters: { message_id, allow_sending_without_reply: true },
-      text: `Heard (in English): ${english.slice(0, 1000)}`,
+      text: `Heard: ${speech.heard.slice(0, 1000)}\n\nEnglish: ${speech.english.slice(0, 1000)}`,
     })
-    await toSign(chat, english, message)
+    await toSign(chat, speech.english, message)
   }
 
   async function handle(message) {
