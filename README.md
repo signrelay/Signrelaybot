@@ -17,7 +17,7 @@ English audio needs `YARNGPT_API_KEY`. Yoruba, Igbo and Hausa also need `OPENROU
 
 English and Igbo voice notes need only `OPENROUTER_API_KEY`. The bot shows what it heard and the English it will sign.
 
-The default model is `google/gemini-3.5-flash-lite`; set `OPENROUTER_MODEL` to change it.
+The default model is `google/gemini-3-flash-preview`; set `OPENROUTER_MODEL` to change it.
 
 ## Run
 1. Create a bot with [@BotFather](https://t.me/BotFather).
