@@ -1,0 +1,67 @@
+name: Merge videos
+
+on:
+  workflow_dispatch:
+    inputs:
+      first:
+        description: First video (Google Drive link)
+        required: true
+        default: "https://drive.google.com/file/d/1Obi5aijvt63LW3gPUDsXjCsKMC0cbl3P/view?usp=drivesdk"
+      second:
+        description: Second video (Google Drive link)
+        required: true
+        default: "https://drive.google.com/file/d/1szepTeiyG6M6HyiNx4RuUAxtQf4gvYD6/view?usp=drivesdk"
+
+permissions: {}
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          pipx install gdown
+
+      - name: Download videos
+        env:
+          FIRST: ${{ inputs.first }}
+          SECOND: ${{ inputs.second }}
+        run: |
+          get() {
+            id=$(echo "$1" | sed -nE 's#.*/d/([A-Za-z0-9_-]+).*#\1#p')
+            [ -n "$id" ] || { echo "Not a Drive file link: $1"; exit 1; }
+            gdown "https://drive.google.com/uc?id=$id" -O "$2"
+          }
+          get "$FIRST" first.mp4
+          get "$SECOND" second.mp4
+
+      - name: Merge
+        run: |
+          # Match the second video to the first one's size, keeping its shape
+          size=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 first.mp4 | head -n1)
+          rot=$(ffprobe -v error -select_streams v:0 -show_entries stream_side_data=rotation -of default=nw=1:nk=1 first.mp4 | head -n1)
+          W=${size%x*}; H=${size#*x}
+          case "${rot#-}" in 90|270) t=$W; W=$H; H=$t ;; esac
+          W=$((W/2*2)); H=$((H/2*2))
+
+          # Add a silent track to any video without sound
+          for f in first second; do
+            if [ -z "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 $f.mp4)" ]; then
+              ffmpeg -i $f.mp4 -f lavfi -i anullsrc=r=48000:cl=stereo -c:v copy -c:a aac -shortest tmp.mp4
+              mv tmp.mp4 $f.mp4
+            fi
+          done
+
+          v="scale=$W:$H:force_original_aspect_ratio=decrease,pad=$W:$H:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p"
+          a="aresample=48000,aformat=channel_layouts=stereo"
+          ffmpeg -i first.mp4 -i second.mp4 -filter_complex \
+            "[0:v:0]${v}[v0];[0:a:0]${a}[a0];[1:v:0]${v}[v1];[1:a:0]${a}[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]" \
+            -map "[v]" -map "[a]" -c:v libx264 -crf 20 -preset medium -c:a aac -b:a 192k -movflags +faststart merged.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merged-video
+          path: merged.mp4
+          compression-level: 0
