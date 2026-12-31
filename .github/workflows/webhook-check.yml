@@ -1,0 +1,14 @@
+name: Check webhook
+on: workflow_dispatch
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          for m in getMe getWebhookInfo; do
+            out=$(curl -s "https://api.telegram.org/bot$BOT_TOKEN/$m")
+            echo "::notice title=$m::$out"
+          done
