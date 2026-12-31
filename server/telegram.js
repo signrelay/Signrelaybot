@@ -1,0 +1,123 @@
+import { createHash, randomUUID } from 'node:crypto'
+import express from 'express'
+
+const HELP = 'Send a short video of American Sign Language (under 20 MB) to get English, ' +
+  'or type English (up to 300 characters) to get a signing avatar. Translations can be wrong. ' +
+  'Videos and text are sent to Sign-Speak.'
+
+const GROUP_HELP = 'I help signers and non-signers talk here. Signing videos get an English reply, and ' +
+  'English messages get a signing video. Every video and message I handle is sent to Sign-Speak. Translations can be wrong.'
+
+/** Telegram bot for private chats and groups, served by webhook. */
+export function telegram({ token, url, sign, videoInput, model, dailySign, dailyReply }) {
+  const router = express.Router()
+  if (!token) return router
+  const secret = createHash('sha256').update(token).digest('hex')
+
+  async function call(method, body) {
+    const form = body instanceof FormData
+    const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST',
+      headers: form ? {} : { 'Content-Type': 'application/json' },
+      body: form ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    })
+    const data = await r.json().catch(() => ({}))
+    if (!data.ok) throw new Error(`Telegram ${method} ${r.status}`)
+    return data.result
+  }
+  const say = (chat_id, text) => call('sendMessage', { chat_id, text })
+
+  // Daily caps protect the API credit: per chat and for everyone together
+  let day = ''
+  const used = new Map()
+  function allow(kind, chat, total) {
+    const today = new Date().toISOString().slice(0, 10)
+    if (today !== day) { day = today; used.clear() }
+    const mine = used.get(`${kind}:${chat}`) ?? 0
+    const all = used.get(kind) ?? 0
+    if (mine >= (chat < 0 ? 30 : 10) || all >= total) return false
+    used.set(`${kind}:${chat}`, mine + 1).set(kind, all + 1)
+    return true
+  }
+
+  async function finished(path, job) {
+    for (let i = 0; i < 90; i++) {
+      if (job.status === 'completed') return job
+      if (['failed', 'cancelled', 'expired'].includes(job.status)) break
+      await new Promise((r) => setTimeout(r, 2000))
+      job = await sign(`${path}/${job.id}`)
+    }
+    throw new Error('Translation did not finish')
+  }
+
+  const start = (path, body) => sign(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+    body: JSON.stringify(body),
+  })
+
+  async function toEnglish(chat, clip, { message_id }) {
+    if (clip.file_size > 20e6) return say(chat, 'That video is over 20 MB. Send a shorter clip.')
+    if (!allow('sign', chat, dailySign)) return say(chat, 'The daily limit is reached. Try again tomorrow.')
+    await say(chat, 'Translating your signing…')
+    const file = await call('getFile', { file_id: clip.file_id })
+    const r = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(60_000) })
+    if (!r.ok) throw new Error('Video download failed')
+    const input = await videoInput(Buffer.from(await r.arrayBuffer()), clip.mime_type || 'video/mp4')
+    const job = await finished('/sign/translations', await start('/sign/translations', { model, input }))
+    await call('sendMessage', {
+      chat_id: chat,
+      reply_parameters: { message_id, allow_sending_without_reply: true },
+      text: job.text ? `${job.text}\n\n(Machine translation. Check it before relying on it.)` : 'No signing was recognised.',
+    })
+  }
+
+  async function toSign(chat, text, { message_id }) {
+    if (text.length > 300) return say(chat, 'Keep it under 300 characters.')
+    if (!allow('reply', chat, dailyReply)) return say(chat, 'The daily limit is reached. Try again tomorrow.')
+    await say(chat, 'Making the sign language video…')
+    const job = await finished('/sign/generations',
+      await start('/sign/generations', { model: 'slg.3.md', avatar: 'default-female', input: { text } }))
+    const r = await fetch(job.output.url, { signal: AbortSignal.timeout(60_000) })
+    if (!r.ok) throw new Error('Avatar download failed')
+    const form = new FormData()
+    form.append('chat_id', String(chat))
+    form.append('caption', text)
+    form.append('reply_parameters', JSON.stringify({ message_id, allow_sending_without_reply: true }))
+    form.append('video', new Blob([await r.arrayBuffer()], { type: 'video/mp4' }), 'sign.mp4')
+    await call('sendVideo', form)
+  }
+
+  async function handle(message) {
+    const type = message?.chat?.type
+    if (!['private', 'group', 'supergroup'].includes(type) || message.from?.is_bot) return
+    const group = type !== 'private'
+    const chat = message.chat.id
+    const { text, video, video_note, document } = message
+    const clip = video || video_note || (document?.mime_type?.startsWith('video/') ? document : null)
+    try {
+      if (clip) await toEnglish(chat, clip, message)
+      else if (text && !text.startsWith('/') && text.trim()) await toSign(chat, text.trim(), message)
+      // In a group, stay quiet about stickers, photos and other chatter
+      else if (!group) await say(chat, HELP)
+      else if (/^\/(start|help)\b/.test(text ?? '') || message.new_chat_members?.some((m) => String(m.id) === token.split(':')[0]))
+        await say(chat, GROUP_HELP)
+    } catch (e) {
+      console.error('Bot', e.message)
+      await say(chat, 'Something went wrong. Please try again.').catch(() => {})
+    }
+  }
+
+  router.post('/api/telegram', express.json({ limit: '100kb' }), (req, res) => {
+    if (req.get('x-telegram-bot-api-secret-token') !== secret) return res.sendStatus(401)
+    res.sendStatus(200) // answer at once so Telegram does not send it again
+    handle(req.body?.message)
+  })
+
+  if (url) {
+    call('setWebhook', { url: `${url}/api/telegram`, secret_token: secret, allowed_updates: ['message'] })
+      .then(() => console.log('Telegram webhook set'), (e) => console.error(e.message))
+  }
+  return router
+}
