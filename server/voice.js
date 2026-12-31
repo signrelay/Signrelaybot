@@ -26,8 +26,8 @@ export function voice({ yarnKey, routerKey, model }) {
 
   return {
     languages: routerKey ? Object.keys(VOICES) : ['en'],
-    async speak(english, lang) {
-      const text = lang === 'en' ? english : await translate(english, lang)
+    translate,
+    async speak(text, lang) {
       const r = await fetch('https://api.yarngpt.ai/api/v1/streaming/conversation', {
         method: 'POST',
         headers: { Authorization: `Bearer ${yarnKey}`, 'Content-Type': 'application/json' },
@@ -35,7 +35,7 @@ export function voice({ yarnKey, routerKey, model }) {
         body: JSON.stringify({ text: text.slice(0, 600), voice: VOICES[lang], output_format: 'mp3' }),
       })
       if (!r.ok) throw new Error(`YarnGPT ${r.status}`)
-      return { text, audio: await r.arrayBuffer() }
+      return r.arrayBuffer()
     },
   }
 }

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import express from 'express'
+import { NAMES } from './voice.js'
 
 const HELP = 'Use /voice en, yo, ig or ha to also hear translations. Send a short video of American Sign Language (under 20 MB) to get English, ' +
   'or type English (up to 300 characters) to get a signing avatar. Translations can be wrong. ' +
@@ -40,14 +41,11 @@ export function telegram({ token, url, sign, videoInput, model, dailySign, daily
     return say(chat, 'Voice is on. Signing translations will also be sent as audio.')
   }
 
-  async function speakReply(chat, english, message_id) {
-    const lang = chosen.get(chat)
-    if (!lang || !english) return
+  async function speakReply(chat, text, lang, message_id) {
     try {
-      const { text, audio } = await voice.speak(english, lang)
+      const audio = await voice.speak(text, lang)
       const form = new FormData()
       form.append('chat_id', String(chat))
-      form.append('caption', text.slice(0, 1000))
       form.append('reply_parameters', JSON.stringify({ message_id, allow_sending_without_reply: true }))
       form.append('audio', new Blob([audio], { type: 'audio/mpeg' }), 'voice.mp3')
       await call('sendAudio', form)
@@ -95,12 +93,19 @@ export function telegram({ token, url, sign, videoInput, model, dailySign, daily
     if (!r.ok) throw new Error('Video download failed')
     const input = await videoInput(Buffer.from(await r.arrayBuffer()), clip.mime_type || 'video/mp4')
     const job = await finished('/sign/translations', await start('/sign/translations', { model, input }))
+    const lang = job.text ? chosen.get(chat) : undefined
+    let local = ''
+    if (lang && lang !== 'en') {
+      local = await voice.translate(job.text, lang).catch((e) => { console.error('Voice', e.message); return '' })
+    }
+    const extra = !lang || lang === 'en' ? '' : `\n\n${NAMES[lang]}: ${local || 'translation unavailable right now.'}`
     await call('sendMessage', {
       chat_id: chat,
       reply_parameters: { message_id, allow_sending_without_reply: true },
-      text: job.text ? `${job.text}\n\n(Machine translation. Check it before relying on it.)` : 'No signing was recognised.',
+      text: job.text ? `${job.text}${extra}\n\n(Machine translation. Check it before relying on it.)` : 'No signing was recognised.',
     })
-    await speakReply(chat, job.text, message_id)
+    const spoken = lang === 'en' ? job.text : local
+    if (spoken) await speakReply(chat, spoken, lang, message_id)
   }
 
   async function toSign(chat, text, { message_id }) {
