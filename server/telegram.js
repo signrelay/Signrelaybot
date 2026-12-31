@@ -3,13 +3,15 @@ import express from 'express'
 
 const HELP = 'Use /voice en, yo, ig or ha to also hear translations. Send a short video of American Sign Language (under 20 MB) to get English, ' +
   'or type English (up to 300 characters) to get a signing avatar. Translations can be wrong. ' +
-  'Videos and text are sent to Sign-Speak.'
+  'You can also send a voice note in English or Igbo (up to 1 minute) to get a signing avatar. ' +
+  'Videos and text are sent to Sign-Speak. Recordings are sent to OpenRouter.'
 
 const GROUP_HELP = 'I help signers and non-signers talk here. Signing videos get an English reply, and ' +
-  'English messages get a signing video. Every video and message I handle is sent to Sign-Speak. Translations can be wrong.'
+  'English messages and English or Igbo voice notes get a signing video. Videos and messages I handle are sent to Sign-Speak, ' +
+  'and recordings are sent to OpenRouter. Translations can be wrong.'
 
 /** Telegram bot for private chats and groups, served by webhook. */
-export function telegram({ token, url, sign, videoInput, model, dailySign, dailyReply, voice })  {
+export function telegram({ token, url, sign, videoInput, model, dailySign, dailyReply, voice, listen })  {
   const router = express.Router()
   if (!token) return router
   const secret = createHash('sha256').update(token).digest('hex')
@@ -117,6 +119,28 @@ export function telegram({ token, url, sign, videoInput, model, dailySign, daily
     await call('sendVideo', form)
   }
 
+  const FORMATS = { 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav' }
+
+  async function fromSpeech(chat, clip, message) {
+    const { message_id } = message
+    if (!listen) return say(chat, 'Audio translation is not set up on this bot.')
+    const format = FORMATS[clip.mime_type || 'audio/ogg']
+    if (!format) return say(chat, 'Send a voice note, MP3, M4A or WAV.')
+    if (clip.file_size > 5e6 || clip.duration > 60) return say(chat, 'Keep recordings under 1 minute and 5 MB.')
+    if (!allow('listen', chat, dailyReply)) return say(chat, 'The daily limit is reached. Try again tomorrow.')
+    const file = await call('getFile', { file_id: clip.file_id })
+    const r = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(60_000) })
+    if (!r.ok) throw new Error('Audio download failed')
+    const english = await listen(Buffer.from(await r.arrayBuffer()), format)
+    if (!english) return say(chat, 'I could not hear English or Igbo speech.')
+    await call('sendMessage', {
+      chat_id: chat,
+      reply_parameters: { message_id, allow_sending_without_reply: true },
+      text: `Heard (in English): ${english.slice(0, 1000)}`,
+    })
+    await toSign(chat, english, message)
+  }
+
   async function handle(message) {
     const type = message?.chat?.type
     if (!['private', 'group', 'supergroup'].includes(type) || message.from?.is_bot) return
@@ -124,10 +148,12 @@ export function telegram({ token, url, sign, videoInput, model, dailySign, daily
     const chat = message.chat.id
     const { text, video, video_note, document } = message
     const clip = video || video_note || (document?.mime_type?.startsWith('video/') ? document : null)
+    const speech = message.voice || message.audio || (document?.mime_type?.startsWith('audio/') ? document : null)
     try {
       const command = text?.match(/^\/voice(?:@\w+)?(?:\s+(\w+))?/)
       if (command) await setVoice(chat, command[1]?.toLowerCase())
       else if (clip) await toEnglish(chat, clip, message)
+      else if (speech) await fromSpeech(chat, speech, message)
       else if (text && !text.startsWith('/') && text.trim()) await toSign(chat, text.trim(), message)
       // In a group, stay quiet about stickers, photos and other chatter
       else if (!group) await say(chat, HELP)

@@ -1,7 +1,7 @@
 import express from 'express'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { voice } from './voice.js'
+import { voice, listener } from './voice.js'
 import { telegram } from './telegram.js'
 
 const envFile = fileURLToPath(new URL('../.env', import.meta.url))
@@ -55,6 +55,7 @@ app.use(telegram({
   url: process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL,
   sign,
   videoInput,
+  listen: listener({ routerKey, model: OPENROUTER_MODEL }),
   voice: voice({ yarnKey, routerKey, model: OPENROUTER_MODEL }),
   model: SIGN_MODEL,
   dailySign: Number(DAILY_SIGN_LIMIT),

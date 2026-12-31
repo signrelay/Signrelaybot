@@ -4,6 +4,7 @@ A Telegram bot that relays messages between signers and non-signers, using the S
 
 - Send a video of American Sign Language (under 20 MB) and get English back.
 - Type English (up to 300 characters) and get a signing avatar video.
+- Send a voice note in English or Igbo (up to 1 minute) and get a signing avatar video. Needs `OPENROUTER_API_KEY`; recordings are sent to OpenRouter.
 - Works in private chats and groups.
 
 ## Voice (optional)
@@ -21,4 +22,4 @@ New, then Blueprint, pick this repo, and enter `SIGNSPEAK_API_KEY` and `TELEGRAM
 In @BotFather use `/setprivacy` and choose Disable, then add the bot. It then sees all group messages and sends the videos and text it translates to Sign-Speak, so tell members first.
 
 ## Limits
-Translations can be wrong, so check anything important. ASL and English only. The server does not store messages.
+Translations can be wrong, so check anything important. Signing is ASL only; typed messages are English only. The server does not store messages.
