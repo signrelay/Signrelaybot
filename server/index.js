@@ -16,7 +16,7 @@ const {
   PORT = 3001,
   YARNGPT_API_KEY: yarnKey,
   OPENROUTER_API_KEY: routerKey,
-  OPENROUTER_MODEL = 'google/gemini-3.1-flash-lite',
+  OPENROUTER_MODEL = 'google/gemini-3.5-flash-lite',
 } = process.env
 
 const SIGN_API = 'https://api.sign-speak.com/v1'
