@@ -8,6 +8,8 @@ A Telegram bot that relays messages between signers and non-signers, using the S
 - Works in private chats and groups.
 
 ## Try it
+[Watch the demo video](https://youtube.com/shorts/L5e_bRlnj0k)
+
 The free server sleeps when idle. First open https://signrelay.onrender.com/api/health and wait until it shows `"telegram":true` (about a minute). Then message [@signrelay_bot](https://t.me/signrelay_bot). Send `/voice ig` again if you want Igbo, as the choice is cleared after sleep.
 
 ## Voice and languages (optional)
